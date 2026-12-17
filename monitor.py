@@ -4,7 +4,6 @@ import re
 from datetime import datetime, timezone
 from apify_client import ApifyClient
 
-# Configuración de palabras clave y exclusiones
 KEYWORDS = [
     "caviahue",
     "cremas caviahue",
@@ -18,7 +17,6 @@ EXCLUDED_WORDS = [
     "hotel",
 ]
 
-# Inicializar cliente de Apify (token guardado en GitHub Secrets)
 APIFY_TOKEN = os.getenv("APIFY_API_TOKEN")
 if not APIFY_TOKEN:
     raise ValueError("Falta la variable de entorno APIFY_API_TOKEN")
@@ -26,27 +24,27 @@ if not APIFY_TOKEN:
 client = ApifyClient(APIFY_TOKEN)
 
 
+def get_dataset_id(run):
+    """Compatible tanto con objetos Run (v2) como dicts (v1)."""
+    if isinstance(run, dict):
+        return run.get("defaultDatasetId") or run.get("default_dataset_id")
+    return getattr(run, "default_dataset_id", None) or getattr(run, "defaultDatasetId", None)
+
+
 def matches_criteria(text: str) -> bool:
-    """Devuelve True si contiene alguna keyword y NO contiene exclusiones."""
     if not text:
         return False
     text_lower = text.lower()
-
-    # Descartar si contiene palabras excluidas (ej. turismo)
     for excluded in EXCLUDED_WORDS:
         if re.search(rf"\b{re.escape(excluded)}\b", text_lower):
             return False
-
-    # Aceptar si contiene alguna de las palabras clave
     for kw in KEYWORDS:
         if kw in text_lower:
             return True
-
     return False
 
 
 def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None):
-    """Extrae posts por hashtag/keyword y comentarios de URLs específicas de IG."""
     findings = []
     target_hashtags = target_hashtags or ["caviahue", "cremascaviahue", "mineralface"]
 
@@ -59,7 +57,7 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
     )
 
     discovered_urls = list(post_urls or [])
-    for item in client.dataset(run.default_dataset_id).iterate_items():
+    for item in client.dataset(get_dataset_id(run)).iterate_items():
         caption = item.get("caption", "")
         url = item.get("url", "")
         if url:
@@ -74,16 +72,15 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
                 "timestamp": item.get("timestamp"),
             })
 
-    # Extraer comentarios de los posts encontrados + URLs de terceros definidas
     if discovered_urls:
         print(f"[IG] Analizando comentarios en {len(discovered_urls)} publicaciones...")
         comments_run = client.actor("apify/instagram-comment-scraper").call(
             run_input={
-                "directUrls": discovered_urls[:20],  # Límite por ejecución
+                "directUrls": discovered_urls[:20],
                 "resultsLimit": 100,
             }
         )
-        for c in client.dataset(comments_run.default_dataset_id).iterate_items():
+        for c in client.dataset(get_dataset_id(comments_run)).iterate_items():
             text = c.get("text", "")
             if matches_criteria(text):
                 findings.append({
@@ -99,7 +96,6 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
 
 
 def scrape_tiktok():
-    """Busca videos y comentarios en TikTok."""
     findings = []
     print("[TikTok] Buscando videos por palabra clave...")
     run = client.actor("clockworks/tiktok-scraper").call(
@@ -109,7 +105,7 @@ def scrape_tiktok():
             "shouldDownloadVideos": False,
         }
     )
-   for item in client.dataset(run.default_dataset_id).iterate_items():
+    for item in client.dataset(get_dataset_id(run)).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
@@ -124,7 +120,6 @@ def scrape_tiktok():
 
 
 def scrape_facebook_comments(post_urls):
-    """Extrae comentarios de publicaciones públicas de Facebook."""
     findings = []
     if not post_urls:
         return findings
@@ -136,7 +131,7 @@ def scrape_facebook_comments(post_urls):
             "resultsLimit": 100,
         }
     )
-    for item in client.dataset(run.default_dataset_id).iterate_items():
+    for item in client.dataset(get_dataset_id(run)).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
@@ -151,7 +146,6 @@ def scrape_facebook_comments(post_urls):
 
 
 def scrape_x_tweets():
-    """Busca tweets públicos excluyendo términos de turismo."""
     findings = []
     print("[X/Twitter] Buscando tweets...")
     query = '("caviahue" OR "cremas caviahue" OR "mineral face" OR "cremascaviahue") -ski -resort -hotel'
@@ -162,7 +156,7 @@ def scrape_x_tweets():
             "sort": "Latest",
         }
     )
-    for item in client.dataset(run.default_dataset_id).iterate_items():
+    for item in client.dataset(get_dataset_id(run)).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
@@ -177,13 +171,8 @@ def scrape_x_tweets():
 
 
 def main():
-    # URLs opcionales de terceros (ej. reseñas de influencers o grupos)
-    target_ig_posts = [
-        # "https://www.instagram.com/p/CODIGO_DEL_POST/",
-    ]
-    target_fb_posts = [
-        # "https://www.facebook.com/pagina/posts/ID_DEL_POST",
-    ]
+    target_ig_posts = []
+    target_fb_posts = []
 
     all_results = []
     all_results.extend(scrape_instagram_hashtags_and_comments(post_urls=target_ig_posts))
