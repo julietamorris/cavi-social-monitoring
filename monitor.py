@@ -9,6 +9,8 @@ KEYWORDS = [
     "cremas caviahue",
     "mineral face",
     "cremascaviahue",
+    "agua termal",
+    
 ]
 
 EXCLUDED_WORDS = [
@@ -23,6 +25,8 @@ EXCLUDED_WORDS = [
     "paisajes",
     "destino",
     "turismo",
+    "viajes",
+    "viajar",
 ]
 
 APIFY_TOKEN = os.getenv("APIFY_API_TOKEN")
