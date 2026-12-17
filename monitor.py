@@ -15,6 +15,14 @@ EXCLUDED_WORDS = [
     "ski",
     "resort",
     "hotel",
+    "alojarse",
+    "hospedarse",
+    "alojamiento",
+    "salto del agrio",
+    "paisaje",
+    "paisajes",
+    "destino",
+    "turismo",
 ]
 
 APIFY_TOKEN = os.getenv("APIFY_API_TOKEN")
@@ -35,12 +43,17 @@ def matches_criteria(text: str) -> bool:
     if not text:
         return False
     text_lower = text.lower()
+
+    # Descartar si contiene alguna palabra o frase excluida
     for excluded in EXCLUDED_WORDS:
         if re.search(rf"\b{re.escape(excluded)}\b", text_lower):
             return False
+
+    # Aceptar si contiene alguna de las palabras clave
     for kw in KEYWORDS:
         if kw in text_lower:
             return True
+
     return False
 
 
@@ -148,7 +161,11 @@ def scrape_facebook_comments(post_urls):
 def scrape_x_tweets():
     findings = []
     print("[X/Twitter] Buscando tweets...")
-    query = '("caviahue" OR "cremas caviahue" OR "mineral face" OR "cremascaviahue") -ski -resort -hotel'
+    query = (
+        '("caviahue" OR "cremas caviahue" OR "mineral face" OR "cremascaviahue") '
+        '-ski -resort -hotel -alojarse -hospedarse -alojamiento '
+        '-"salto del agrio" -paisaje -paisajes -destino -turismo'
+    )
     run = client.actor("apidojo/tweet-scraper").call(
         run_input={
             "searchTerms": [query],
