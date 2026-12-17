@@ -1,18 +1,3 @@
-import os
-import json
-import re
-from datetime import datetime, timezone
-from apify_client import ApifyClient
-
-KEYWORDS = [
-    "caviahue",
-    "cremas caviahue",
-    "mineral face",
-    "cremascaviahue",
-    "agua termal",
-    
-]
-
 EXCLUDED_WORDS = [
     "ski",
     "resort",
@@ -25,40 +10,41 @@ EXCLUDED_WORDS = [
     "paisajes",
     "destino",
     "turismo",
-    "viajes",
-    "viajar",
+    "viaje",
+    "viajes"
 ]
 
-APIFY_TOKEN = os.getenv("APIFY_API_TOKEN")
-if not APIFY_TOKEN:
-    raise ValueError("Falta la variable de entorno APIFY_API_TOKEN")
+KEYWORDS = [
+    "caviahue",
+    "cremas caviahue",
+    "mineral face",
+    "cremascaviahue",
+    "agua termal"
+]
 
-client = ApifyClient(APIFY_TOKEN)
 
-
-def get_dataset_id(run):
-    """Compatible tanto con objetos Run (v2) como dicts (v1)."""
-    if isinstance(run, dict):
-        return run.get("defaultDatasetId") or run.get("default_dataset_id")
-    return getattr(run, "default_dataset_id", None) or getattr(run, "defaultDatasetId", None)
+def has_excluded_word(text: str) -> bool:
+    if not text:
+        return False
+    text_lower = text.lower()
+    return any(re.search(rf"\b{re.escape(ex)}\b", text_lower) for ex in EXCLUDED_WORDS)
 
 
 def matches_criteria(text: str) -> bool:
     if not text:
         return False
+    if has_excluded_word(text):
+        return False
     text_lower = text.lower()
+    return any(kw in text_lower for kw in KEYWORDS)
 
-    # Descartar si contiene alguna palabra o frase excluida
-    for excluded in EXCLUDED_WORDS:
-        if re.search(rf"\b{re.escape(excluded)}\b", text_lower):
-            return False
 
-    # Aceptar si contiene alguna de las palabras clave
-    for kw in KEYWORDS:
-        if kw in text_lower:
-            return True
-
-    return False
+def extract_comment_text(item: dict) -> str:
+    for key in ("text", "commentText", "message", "body"):
+        val = item.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
 
 
 def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None):
@@ -73,13 +59,19 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
         }
     )
 
-    discovered_urls = list(post_urls or [])
+    discovered_posts = {}
+    for u in (post_urls or []):
+        discovered_posts[u] = {"caption": "", "matched": False}
+
     for item in client.dataset(get_dataset_id(run)).iterate_items():
-        caption = item.get("caption", "")
-        url = item.get("url", "")
-        if url:
-            discovered_urls.append(url)
-        if matches_criteria(caption):
+        caption = item.get("caption") or ""
+        url = item.get("url") or item.get("inputUrl") or ""
+        caption_match = matches_criteria(caption)
+
+        if url and url not in discovered_posts:
+            discovered_posts[url] = {"caption": caption, "matched": caption_match}
+
+        if caption_match:
             findings.append({
                 "platform": "instagram",
                 "type": "post_caption",
@@ -89,50 +81,37 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
                 "timestamp": item.get("timestamp"),
             })
 
-    if discovered_urls:
-        print(f"[IG] Analizando comentarios en {len(discovered_urls)} publicaciones...")
+    urls_to_check = list(discovered_posts.keys())[:15]
+    if urls_to_check:
+        print(f"[IG] Analizando comentarios en {len(urls_to_check)} publicaciones...")
         comments_run = client.actor("apify/instagram-comment-scraper").call(
             run_input={
-                "directUrls": discovered_urls[:20],
+                "directUrls": urls_to_check,
                 "resultsLimit": 100,
             }
         )
         for c in client.dataset(get_dataset_id(comments_run)).iterate_items():
-            text = c.get("text", "")
-            if matches_criteria(text):
+            comment_text = extract_comment_text(c)
+            post_url = c.get("postUrl") or c.get("inputUrl") or ""
+            parent_info = discovered_posts.get(post_url, {})
+            parent_caption = parent_info.get("caption", "")
+
+            # Incluye el comentario si nombra la marca o si el post padre es de la marca
+            # (siempre que no tenga palabras excluidas en el comentario ni en el post)
+            if has_excluded_word(comment_text) or has_excluded_word(parent_caption):
+                continue
+
+            if matches_criteria(comment_text) or matches_criteria(parent_caption):
                 findings.append({
                     "platform": "instagram",
                     "type": "comment",
-                    "author": c.get("ownerUsername"),
-                    "text": text,
-                    "url": c.get("postUrl"),
+                    "author": c.get("ownerUsername") or c.get("owner"),
+                    "text": comment_text,
+                    "post_caption_context": parent_caption[:180],
+                    "url": post_url,
                     "timestamp": c.get("timestamp"),
                 })
 
-    return findings
-
-
-def scrape_tiktok():
-    findings = []
-    print("[TikTok] Buscando videos por palabra clave...")
-    run = client.actor("clockworks/tiktok-scraper").call(
-        run_input={
-            "searchQueries": ["cremas caviahue", "mineral face caviahue"],
-            "resultsPerPage": 30,
-            "shouldDownloadVideos": False,
-        }
-    )
-    for item in client.dataset(get_dataset_id(run)).iterate_items():
-        text = item.get("text", "")
-        if matches_criteria(text):
-            findings.append({
-                "platform": "tiktok",
-                "type": "video",
-                "author": item.get("authorMeta", {}).get("name"),
-                "text": text,
-                "url": item.get("webVideoUrl"),
-                "timestamp": item.get("createTimeISO"),
-            })
     return findings
 
 
@@ -149,69 +128,14 @@ def scrape_facebook_comments(post_urls):
         }
     )
     for item in client.dataset(get_dataset_id(run)).iterate_items():
-        text = item.get("text", "")
-        if matches_criteria(text):
+        comment_text = extract_comment_text(item)
+        if matches_criteria(comment_text):
             findings.append({
                 "platform": "facebook",
                 "type": "comment",
-                "author": item.get("profileName"),
-                "text": text,
-                "url": item.get("facebookUrl"),
-                "timestamp": item.get("date"),
+                "author": item.get("profileName") or item.get("authorName"),
+                "text": comment_text,
+                "url": item.get("facebookUrl") or item.get("postUrl") or item.get("inputUrl"),
+                "timestamp": item.get("date") or item.get("timestamp"),
             })
     return findings
-
-
-def scrape_x_tweets():
-    findings = []
-    print("[X/Twitter] Buscando tweets...")
-    query = (
-        '("caviahue" OR "cremas caviahue" OR "mineral face" OR "cremascaviahue") '
-        '-ski -resort -hotel -alojarse -hospedarse -alojamiento '
-        '-"salto del agrio" -paisaje -paisajes -destino -turismo'
-    )
-    run = client.actor("apidojo/tweet-scraper").call(
-        run_input={
-            "searchTerms": [query],
-            "maxItems": 50,
-            "sort": "Latest",
-        }
-    )
-    for item in client.dataset(get_dataset_id(run)).iterate_items():
-        text = item.get("text", "")
-        if matches_criteria(text):
-            findings.append({
-                "platform": "x",
-                "type": "tweet",
-                "author": item.get("author", {}).get("userName"),
-                "text": text,
-                "url": item.get("url"),
-                "timestamp": item.get("createdAt"),
-            })
-    return findings
-
-
-def main():
-    target_ig_posts = []
-    target_fb_posts = []
-
-    all_results = []
-    all_results.extend(scrape_instagram_hashtags_and_comments(post_urls=target_ig_posts))
-    all_results.extend(scrape_tiktok())
-    all_results.extend(scrape_facebook_comments(target_fb_posts))
-    all_results.extend(scrape_x_tweets())
-
-    output = {
-        "last_run_utc": datetime.now(timezone.utc).isoformat(),
-        "total_matches": len(all_results),
-        "matches": all_results,
-    }
-
-    with open("results.json", "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
-
-    print(f"Finalizado. Se encontraron {len(all_results)} menciones relevantes.")
-
-
-if __name__ == "__main__":
-    main()
