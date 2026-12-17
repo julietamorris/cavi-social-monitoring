@@ -59,7 +59,7 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
     )
 
     discovered_urls = list(post_urls or [])
-    for item in client.dataset(run["defaultDatasetId"]).iterate_items():
+    for item in client.dataset(run.default_dataset_id).iterate_items():
         caption = item.get("caption", "")
         url = item.get("url", "")
         if url:
@@ -83,7 +83,7 @@ def scrape_instagram_hashtags_and_comments(target_hashtags=None, post_urls=None)
                 "resultsLimit": 100,
             }
         )
-        for c in client.dataset(comments_run["defaultDatasetId"]).iterate_items():
+        for c in client.dataset(comments_run.default_dataset_id).iterate_items():
             text = c.get("text", "")
             if matches_criteria(text):
                 findings.append({
@@ -109,7 +109,7 @@ def scrape_tiktok():
             "shouldDownloadVideos": False,
         }
     )
-    for item in client.dataset(run["defaultDatasetId"]).iterate_items():
+   for item in client.dataset(run.default_dataset_id).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
@@ -136,7 +136,7 @@ def scrape_facebook_comments(post_urls):
             "resultsLimit": 100,
         }
     )
-    for item in client.dataset(run["defaultDatasetId"]).iterate_items():
+    for item in client.dataset(run.default_dataset_id).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
@@ -162,7 +162,7 @@ def scrape_x_tweets():
             "sort": "Latest",
         }
     )
-    for item in client.dataset(run["defaultDatasetId"]).iterate_items():
+    for item in client.dataset(run.default_dataset_id).iterate_items():
         text = item.get("text", "")
         if matches_criteria(text):
             findings.append({
