@@ -2,7 +2,7 @@ name: Social Media Monitor - Caviahue
 
 on:
   schedule:
-    - cron: "0 */6 * * *" # Cada 6 horas
+    - cron: "0 12 * * *" # Una vez al día (12:00 UTC / 09:00 AM ART)
   workflow_dispatch: # Permite ejecutarlo manualmente desde GitHub
 
 permissions:
