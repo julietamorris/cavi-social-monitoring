@@ -25,7 +25,8 @@ jobs:
 
       - name: Ejecutar monitor
         env:
-          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: python monitor.py
 
       - name: Guardar resultados en el repo
