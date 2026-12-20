@@ -1,5 +1,5 @@
 {
-  "last_run_utc": "2026-12-19T12:38:33.897807+00:00",
+  "last_run_utc": "2026-12-20T12:35:04.439164+00:00",
   "total_matches": 103,
   "matches": [
     {
@@ -828,8 +828,8 @@
     }
   ],
   "errors": [
-    "instagram: 'Run' object is not subscriptable",
-    "tiktok: POST /v2/actors/clockworks~tiktok-scraper/runs: Your remaining usage of $0.192042 this billing cycle isn't enough for this run. Increase your limit by upgrading to a paid plan at https://console.apify",
-    "x: 'Run' object is not subscriptable"
+    "instagram: POST /v2/actors/apify~instagram-hashtag-scraper/runs: You've used the $5 of monthly usage included in the Free plan. Your Actor runs and other Apify services are blocked until January 17, 2027. To kee",
+    "tiktok: POST /v2/actors/clockworks~tiktok-scraper/runs: You've used the $5 of monthly usage included in the Free plan. Your Actor runs and other Apify services are blocked until January 17, 2027. To keep usin",
+    "x: POST /v2/actors/apidojo~tweet-scraper/runs: You've used the $5 of monthly usage included in the Free plan. Your Actor runs and other Apify services are blocked until January 17, 2027. To keep using Ap"
   ]
 }
